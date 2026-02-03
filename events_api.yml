@@ -6,6 +6,8 @@ info:
     Proporciona acceso a la información de eventos y permite gestionar el registro
     de asistentes y el seguimiento de pagos.
 
+    **Todas las peticiones deben realizarse mediante HTTPS.**
+
     ## Permisos
     - **Solo lectura:** Eventos y listado de asistentes
     - **Escritura:** Registro de asistentes y actualización de pagos
@@ -14,8 +16,8 @@ info:
     name: Soporte API
 
 servers:
-  - url: https://api.example.com/v1
-    description: Servidor de producción
+  - url: https://api.socialo.live/v1
+    description: Servidor de producción (HTTPS obligatorio)
 
 security:
   - BearerAuth: []
