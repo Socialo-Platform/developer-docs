@@ -8,12 +8,36 @@ info:
 
     **Todas las peticiones deben realizarse mediante HTTPS.**
 
+    ## Autenticación
+    La API utiliza autenticación Bearer Token. Incluye tu API Key en el header:
+    ```
+    Authorization: Bearer <tu-api-key>
+    ```
+
     ## Permisos
     - **Solo lectura:** Eventos y listado de asistentes
     - **Escritura:** Registro de asistentes y actualización de pagos
+
+    ## Límites de uso
+    - **100 peticiones por minuto** por API Key
+    - Los headers `X-RateLimit-Limit`, `X-RateLimit-Remaining` y `X-RateLimit-Reset`
+      indican el estado actual de tu cuota
+
+    ## Paginación
+    Los endpoints que retornan listas soportan paginación mediante los parámetros
+    `page` y `limit`. La respuesta incluye metadatos de paginación.
+
+    ## Códigos de error
+    | Código | Descripción |
+    |--------|-------------|
+    | 400 | Petición inválida - revisa los parámetros enviados |
+    | 401 | No autorizado - API Key inválida o ausente |
+    | 404 | Recurso no encontrado |
+    | 409 | Conflicto - el recurso ya existe |
+    | 429 | Demasiadas peticiones - espera antes de reintentar |
+    | 500 | Error interno del servidor |
+
   version: 1.0.0
-  contact:
-    name: Soporte API
 
 servers:
   - url: https://api.socialo.live/v1
@@ -29,6 +53,70 @@ tags:
     description: Gestión de asistentes a eventos
 
 paths:
+  /events:
+    get:
+      tags:
+        - Eventos
+      summary: Listar eventos
+      description: Retorna una lista paginada de eventos disponibles
+      operationId: listEvents
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          description: Filtrar por estado del evento
+          schema:
+            type: string
+            enum: [upcoming, ongoing, past, all]
+            default: all
+        - name: from_date
+          in: query
+          description: Filtrar eventos desde esta fecha (ISO 8601)
+          schema:
+            type: string
+            format: date
+        - name: to_date
+          in: query
+          description: Filtrar eventos hasta esta fecha (ISO 8601)
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Lista de eventos
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventListResponse'
+              example:
+                data:
+                  - id: "evt_abc123"
+                    title: "Conferencia de Tecnología 2024"
+                    location: "Centro de Convenciones, Madrid"
+                    date_time: "2024-06-15T09:00:00Z"
+                    assistants: 150
+                    assistants_limit: 500
+                    allow_registering: true
+                    require_payment: true
+                    price: 49.99
+                pagination:
+                  page: 1
+                  limit: 20
+                  total_items: 45
+                  total_pages: 3
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /events/{eventId}:
     get:
       tags:
@@ -37,19 +125,42 @@ paths:
       description: Retorna la información detallada de un evento específico
       operationId: getEvent
       parameters:
-        - name: eventId
-          in: path
-          required: true
-          description: Identificador único del evento
-          schema:
-            type: string
+        - $ref: '#/components/parameters/EventIdParam'
       responses:
         '200':
           description: Evento encontrado
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Event'
+              example:
+                id: "evt_abc123"
+                title: "Conferencia de Tecnología 2024"
+                location: "Centro de Convenciones, Madrid"
+                description: "La conferencia más importante del año sobre innovación tecnológica"
+                cover_url: "https://cdn.socialo.live/events/evt_abc123/cover.jpg"
+                date_time: "2024-06-15T09:00:00Z"
+                end_date_time: "2024-06-15T18:00:00Z"
+                created_at: "2024-01-10T14:30:00Z"
+                assistants: 150
+                assistants_limit: 500
+                hosts:
+                  - name: "María"
+                    surname: "González"
+                tags: ["tecnología", "innovación", "networking"]
+                allow_registering: true
+                require_payment: true
+                price: 49.99
+                certifiable: true
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -60,49 +171,112 @@ paths:
       tags:
         - Asistentes
       summary: Listar asistentes
-      description: Retorna la lista de asistentes registrados en un evento
+      description: Retorna la lista paginada de asistentes registrados en un evento
       operationId: getAssistants
       parameters:
-        - name: eventId
-          in: path
-          required: true
-          description: Identificador único del evento
+        - $ref: '#/components/parameters/EventIdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: has_paid
+          in: query
+          description: Filtrar por estado de pago
+          schema:
+            type: boolean
+        - name: type
+          in: query
+          description: Filtrar por tipo de asistente
           schema:
             type: string
+            enum: [internal, external]
       responses:
         '200':
           description: Lista de asistentes
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Assistant'
+                $ref: '#/components/schemas/AssistantListResponse'
+              example:
+                data:
+                  - id: "usr_xyz789"
+                    name: "Juan"
+                    surname: "García"
+                    email: "juan@email.com"
+                    type: "external"
+                    joined_at: "2024-02-20T10:15:00Z"
+                    has_paid: true
+                    payment_id: "PAY-123456789"
+                pagination:
+                  page: 1
+                  limit: 20
+                  total_items: 150
+                  total_pages: 8
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
   /events/{eventId}/assistants/{userId}:
+    get:
+      tags:
+        - Asistentes
+      summary: Obtener asistente
+      description: Retorna la información de un asistente específico registrado en el evento
+      operationId: getAssistant
+      parameters:
+        - $ref: '#/components/parameters/EventIdParam'
+        - $ref: '#/components/parameters/UserIdParam'
+      responses:
+        '200':
+          description: Asistente encontrado
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/X-RateLimit-Reset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assistant'
+              example:
+                id: "usr_xyz789"
+                name: "Juan"
+                surname: "García"
+                email: "juan@email.com"
+                type: "external"
+                joined_at: "2024-02-20T10:15:00Z"
+                has_paid: true
+                payment_id: "PAY-123456789"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
     post:
       tags:
         - Asistentes
       summary: Registrar asistente
-      description: Registra un nuevo asistente en el evento
+      description: |
+        Registra un nuevo asistente en el evento.
+
+        Si el evento requiere pago, el asistente se registra con `has_paid: false`
+        hasta que se confirme el pago mediante el endpoint de actualización de pago.
       operationId: registerAssistant
       parameters:
-        - name: eventId
-          in: path
-          required: true
-          description: Identificador único del evento
-          schema:
-            type: string
-        - name: userId
-          in: path
-          required: true
-          description: Identificador único del usuario
-          schema:
-            type: string
+        - $ref: '#/components/parameters/EventIdParam'
+        - $ref: '#/components/parameters/UserIdParam'
       requestBody:
         required: true
         content:
@@ -110,16 +284,34 @@ paths:
             schema:
               $ref: '#/components/schemas/AssistantCreate'
             example:
-              name: Juan
-              surname: Garcia
-              email: juan@email.com
+              name: "Juan"
+              surname: "García"
+              email: "juan@email.com"
       responses:
         '201':
           description: Asistente registrado exitosamente
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+            Location:
+              description: URL del recurso creado
+              schema:
+                type: string
+                format: uri
+              example: "/v1/events/evt_abc123/assistants/usr_xyz789"
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Assistant'
+              example:
+                id: "usr_xyz789"
+                name: "Juan"
+                surname: "García"
+                email: "juan@email.com"
+                type: "external"
+                joined_at: "2024-02-20T10:15:00Z"
+                has_paid: false
+                payment_id: null
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -127,28 +319,55 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: El asistente ya está registrado
+          description: El asistente ya está registrado en este evento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "ASSISTANT_ALREADY_REGISTERED"
+                message: "El usuario ya está registrado como asistente en este evento"
+
+    delete:
+      tags:
+        - Asistentes
+      summary: Eliminar asistente
+      description: |
+        Elimina el registro de un asistente del evento.
+
+        **Nota:** Si el asistente ya realizó un pago, este no se reembolsa
+        automáticamente. Gestiona el reembolso por separado si es necesario.
+      operationId: deleteAssistant
+      parameters:
+        - $ref: '#/components/parameters/EventIdParam'
+        - $ref: '#/components/parameters/UserIdParam'
+      responses:
+        '204':
+          description: Asistente eliminado exitosamente
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /events/{eventId}/assistants/{userId}/payment:
     patch:
       tags:
         - Asistentes
-      summary: Marcar pago
-      description: Actualiza el estado de pago de un asistente
+      summary: Actualizar pago
+      description: |
+        Actualiza el estado de pago de un asistente.
+
+        Utiliza este endpoint para:
+        - Marcar un pago como completado después de recibir confirmación del proveedor de pagos
+        - Registrar el ID de transacción para referencia y auditoría
+        - Revertir el estado de pago si es necesario (por ejemplo, en caso de reembolso)
       operationId: updatePayment
       parameters:
-        - name: eventId
-          in: path
-          required: true
-          description: Identificador único del evento
-          schema:
-            type: string
-        - name: userId
-          in: path
-          required: true
-          description: Identificador único del usuario
-          schema:
-            type: string
+        - $ref: '#/components/parameters/EventIdParam'
+        - $ref: '#/components/parameters/UserIdParam'
       requestBody:
         required: true
         content:
@@ -157,14 +376,26 @@ paths:
               $ref: '#/components/schemas/PaymentUpdate'
             example:
               has_paid: true
-              payment_id: PAY-123456789
+              payment_id: "PAY-123456789"
       responses:
         '200':
           description: Pago actualizado exitosamente
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/X-Request-Id'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Assistant'
+              example:
+                id: "usr_xyz789"
+                name: "Juan"
+                surname: "García"
+                email: "juan@email.com"
+                type: "external"
+                joined_at: "2024-02-20T10:15:00Z"
+                has_paid: true
+                payment_id: "PAY-123456789"
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -177,112 +408,244 @@ components:
     BearerAuth:
       type: http
       scheme: bearer
-      description: API Key proporcionada para autenticación
+      bearerFormat: API Key
+      description: |
+        API Key proporcionada para autenticación.
+
+        Obtén tu API Key en el panel de desarrolladores: https://socialo.live/developers
+
+  parameters:
+    EventIdParam:
+      name: eventId
+      in: path
+      required: true
+      description: "Identificador único del evento (formato: evt_*)"
+      schema:
+        type: string
+        pattern: '^evt_[a-zA-Z0-9]+$'
+      example: "evt_abc123"
+
+    UserIdParam:
+      name: userId
+      in: path
+      required: true
+      description: "Identificador único del usuario (formato: usr_*)"
+      schema:
+        type: string
+        pattern: '^usr_[a-zA-Z0-9]+$'
+      example: "usr_xyz789"
+
+    PageParam:
+      name: page
+      in: query
+      description: Número de página (comienza en 1)
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      example: 1
+
+    LimitParam:
+      name: limit
+      in: query
+      description: Cantidad de resultados por página
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      example: 20
+
+  headers:
+    X-Request-Id:
+      description: Identificador único de la petición para soporte y debugging
+      schema:
+        type: string
+        format: uuid
+      example: "550e8400-e29b-41d4-a716-446655440000"
+
+    X-RateLimit-Limit:
+      description: Número máximo de peticiones permitidas por minuto
+      schema:
+        type: integer
+      example: 100
+
+    X-RateLimit-Remaining:
+      description: Número de peticiones restantes en la ventana actual
+      schema:
+        type: integer
+      example: 95
+
+    X-RateLimit-Reset:
+      description: Timestamp Unix cuando se reinicia la ventana de rate limit
+      schema:
+        type: integer
+      example: 1709312400
 
   schemas:
     Event:
       type: object
+      required:
+        - id
+        - title
+        - date_time
+        - allow_registering
+        - require_payment
       properties:
         id:
           type: string
-          description: Identificador único
+          description: Identificador único del evento
+          example: "evt_abc123"
         title:
           type: string
           description: Título del evento
+          maxLength: 200
+          example: "Conferencia de Tecnología 2024"
         location:
           type: string
-          description: Ubicación
+          description: Ubicación física o virtual del evento
+          maxLength: 500
+          example: "Centro de Convenciones, Madrid"
         description:
           type: string
-          description: Descripción del evento
+          description: Descripción detallada del evento
+          maxLength: 5000
+          example: "La conferencia más importante del año sobre innovación tecnológica"
         cover_url:
           type: string
           format: uri
-          description: URL de imagen de portada
+          description: URL de la imagen de portada
+          example: "https://cdn.socialo.live/events/evt_abc123/cover.jpg"
         date_time:
           type: string
           format: date-time
-          description: Fecha y hora de inicio
+          description: Fecha y hora de inicio (ISO 8601)
+          example: "2024-06-15T09:00:00Z"
         end_date_time:
           type: string
           format: date-time
-          description: Fecha y hora de fin
+          description: Fecha y hora de finalización (ISO 8601)
+          example: "2024-06-15T18:00:00Z"
         created_at:
           type: string
           format: date-time
-          description: Fecha de creación del evento
+          description: Fecha de creación del evento (ISO 8601)
+          readOnly: true
+          example: "2024-01-10T14:30:00Z"
         assistants:
           type: integer
-          description: Total de asistentes registrados
+          minimum: 0
+          description: Total de asistentes registrados actualmente
+          readOnly: true
+          example: 150
         assistants_limit:
           type: integer
+          minimum: 1
           nullable: true
-          description: Capacidad máxima (null = ilimitado)
+          description: Capacidad máxima de asistentes (null = ilimitado)
+          example: 500
         hosts:
           type: array
           items:
             $ref: '#/components/schemas/Host'
-          description: Organizadores del evento
+          description: Lista de organizadores del evento
         tags:
           type: array
           items:
             type: string
+            maxLength: 50
+          maxItems: 10
           description: Categorías o etiquetas del evento
+          example: ["tecnología", "innovación", "networking"]
         allow_registering:
           type: boolean
-          description: Inscripciones habilitadas
+          description: Indica si las inscripciones están habilitadas
+          example: true
         require_payment:
           type: boolean
-          description: Requiere pago
+          description: Indica si el evento requiere pago
+          example: true
         price:
           type: number
+          format: float
+          minimum: 0
           nullable: true
-          description: Precio (si requiere pago)
+          description: Precio del evento en la moneda configurada (null si es gratuito)
+          example: 49.99
         certifiable:
           type: boolean
-          description: Genera certificado de asistencia
+          description: Indica si el evento genera certificado de asistencia
+          example: true
 
     Host:
       type: object
+      required:
+        - name
       properties:
         name:
           type: string
           description: Nombre del organizador
+          maxLength: 100
+          example: "María"
         surname:
           type: string
           description: Apellido del organizador
+          maxLength: 100
+          example: "González"
 
     Assistant:
       type: object
+      required:
+        - id
+        - name
+        - surname
+        - email
+        - type
+        - joined_at
+        - has_paid
       properties:
         id:
           type: string
-          description: ID de usuario
+          description: Identificador único del usuario
+          example: "usr_xyz789"
         name:
           type: string
-          description: Nombre
+          description: Nombre del asistente
+          maxLength: 100
+          example: "Juan"
         surname:
           type: string
-          description: Apellido
+          description: Apellido del asistente
+          maxLength: 100
+          example: "García"
         email:
           type: string
           format: email
-          description: Correo electrónico
+          description: Correo electrónico del asistente
+          example: "juan@email.com"
         type:
           type: string
           enum: [internal, external]
-          description: "internal: usuario registrado / external: usuario externo"
+          description: |
+            Tipo de asistente:
+            - `internal`: Usuario registrado en la plataforma
+            - `external`: Usuario externo sin cuenta
+          example: "external"
         joined_at:
           type: string
           format: date-time
-          description: Fecha de inscripción
+          description: Fecha y hora de inscripción (ISO 8601)
+          readOnly: true
+          example: "2024-02-20T10:15:00Z"
         has_paid:
           type: boolean
-          description: Indica si ha pagado
+          description: Indica si el asistente ha completado el pago
+          example: true
         payment_id:
           type: string
           nullable: true
-          description: ID de pago del proveedor para verificación y seguimiento
+          description: ID de transacción del proveedor de pagos
+          example: "PAY-123456789"
 
     AssistantCreate:
       type: object
@@ -293,14 +656,21 @@ components:
       properties:
         name:
           type: string
-          description: Nombre
+          description: Nombre del asistente
+          minLength: 1
+          maxLength: 100
+          example: "Juan"
         surname:
           type: string
-          description: Apellido
+          description: Apellido del asistente
+          minLength: 1
+          maxLength: 100
+          example: "García"
         email:
           type: string
           format: email
-          description: Correo electrónico
+          description: Correo electrónico válido
+          example: "juan@email.com"
 
     PaymentUpdate:
       type: object
@@ -309,37 +679,155 @@ components:
       properties:
         has_paid:
           type: boolean
-          description: Estado del pago
+          description: Estado del pago (true = pagado, false = pendiente/reembolsado)
+          example: true
         payment_id:
           type: string
-          description: ID de pago del proveedor para verificación y seguimiento
+          description: ID de transacción del proveedor de pagos para verificación
+          maxLength: 100
+          example: "PAY-123456789"
+
+    Pagination:
+      type: object
+      required:
+        - page
+        - limit
+        - total_items
+        - total_pages
+      properties:
+        page:
+          type: integer
+          description: Página actual
+          example: 1
+        limit:
+          type: integer
+          description: Resultados por página
+          example: 20
+        total_items:
+          type: integer
+          description: Total de elementos
+          example: 150
+        total_pages:
+          type: integer
+          description: Total de páginas
+          example: 8
+
+    EventListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    AssistantListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assistant'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
 
     Error:
       type: object
+      required:
+        - code
+        - message
       properties:
         code:
           type: string
-          description: Código de error
+          description: Código de error único para identificación programática
+          example: "VALIDATION_ERROR"
         message:
           type: string
-          description: Descripción del error
+          description: Descripción legible del error
+          example: "El campo 'email' no es un correo electrónico válido"
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                description: Campo que causó el error
+              reason:
+                type: string
+                description: Razón específica del error
+          description: Detalles adicionales del error (opcional)
 
   responses:
     BadRequest:
-      description: Petición inválida
+      description: Petición inválida - revisa los parámetros enviados
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+          example:
+            code: "VALIDATION_ERROR"
+            message: "Los datos enviados no son válidos"
+            details:
+              - field: "email"
+                reason: "No es un correo electrónico válido"
+
     Unauthorized:
       description: No autorizado - API Key inválida o ausente
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+          example:
+            code: "UNAUTHORIZED"
+            message: "API Key inválida o no proporcionada"
+
     NotFound:
       description: Recurso no encontrado
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+          example:
+            code: "NOT_FOUND"
+            message: "El recurso solicitado no existe"
+
+    TooManyRequests:
+      description: Demasiadas peticiones - límite de uso excedido
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/X-Request-Id'
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/X-RateLimit-Limit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/X-RateLimit-Remaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/X-RateLimit-Reset'
+        Retry-After:
+          description: Segundos hasta que puedas reintentar
+          schema:
+            type: integer
+          example: 30
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: "RATE_LIMIT_EXCEEDED"
+            message: "Has excedido el límite de peticiones. Intenta de nuevo en 30 segundos"
