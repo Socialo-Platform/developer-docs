@@ -1,0 +1,39 @@
+# GitHub Pages Configuration
+title: API Documentation
+description: Documentación técnica para integración con la API de Eventos
+lang: es
+
+# Theme (optional - Swagger UI handles styling)
+# theme: minima
+
+# Build settings
+markdown: kramdown
+highlighter: rouge
+
+# Exclude files from build
+exclude:
+  - README.md
+  - LICENSE
+  - CONTRIBUTING.md
+  - Gemfile
+  - Gemfile.lock
+  - node_modules
+  - vendor
+
+# Include specific files
+include:
+  - swagger.yaml
+
+# Permalink structure
+permalink: pretty
+
+# Disable Jekyll processing for certain files
+defaults:
+  - scope:
+      path: "*.yaml"
+    values:
+      layout: null
+  - scope:
+      path: "*.json"
+    values:
+      layout: null

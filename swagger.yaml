@@ -1,0 +1,343 @@
+openapi: 3.0.3
+info:
+  title: API de Eventos
+  description: |
+    Esta API permite a aplicaciones externas integrarse con el sistema de eventos.
+    Proporciona acceso a la información de eventos y permite gestionar el registro
+    de asistentes y el seguimiento de pagos.
+
+    ## Permisos
+    - **Solo lectura:** Eventos y listado de asistentes
+    - **Escritura:** Registro de asistentes y actualización de pagos
+  version: 1.0.0
+  contact:
+    name: Soporte API
+
+servers:
+  - url: https://api.example.com/v1
+    description: Servidor de producción
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Eventos
+    description: Operaciones de consulta de eventos
+  - name: Asistentes
+    description: Gestión de asistentes a eventos
+
+paths:
+  /events/{eventId}:
+    get:
+      tags:
+        - Eventos
+      summary: Obtener evento
+      description: Retorna la información detallada de un evento específico
+      operationId: getEvent
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          description: Identificador único del evento
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Evento encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /events/{eventId}/assistants:
+    get:
+      tags:
+        - Asistentes
+      summary: Listar asistentes
+      description: Retorna la lista de asistentes registrados en un evento
+      operationId: getAssistants
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          description: Identificador único del evento
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lista de asistentes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Assistant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /events/{eventId}/assistants/{userId}:
+    post:
+      tags:
+        - Asistentes
+      summary: Registrar asistente
+      description: Registra un nuevo asistente en el evento
+      operationId: registerAssistant
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          description: Identificador único del evento
+          schema:
+            type: string
+        - name: userId
+          in: path
+          required: true
+          description: Identificador único del usuario
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantCreate'
+            example:
+              name: Juan
+              surname: Garcia
+              email: juan@email.com
+      responses:
+        '201':
+          description: Asistente registrado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assistant'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: El asistente ya está registrado
+
+  /events/{eventId}/assistants/{userId}/payment:
+    patch:
+      tags:
+        - Asistentes
+      summary: Marcar pago
+      description: Actualiza el estado de pago de un asistente
+      operationId: updatePayment
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          description: Identificador único del evento
+          schema:
+            type: string
+        - name: userId
+          in: path
+          required: true
+          description: Identificador único del usuario
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentUpdate'
+            example:
+              has_paid: true
+              payment_id: PAY-123456789
+      responses:
+        '200':
+          description: Pago actualizado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assistant'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: API Key proporcionada para autenticación
+
+  schemas:
+    Event:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Identificador único
+        title:
+          type: string
+          description: Título del evento
+        location:
+          type: string
+          description: Ubicación
+        description:
+          type: string
+          description: Descripción del evento
+        cover_url:
+          type: string
+          format: uri
+          description: URL de imagen de portada
+        date_time:
+          type: string
+          format: date-time
+          description: Fecha y hora de inicio
+        end_date_time:
+          type: string
+          format: date-time
+          description: Fecha y hora de fin
+        created_at:
+          type: string
+          format: date-time
+          description: Fecha de creación del evento
+        assistants:
+          type: integer
+          description: Total de asistentes registrados
+        assistants_limit:
+          type: integer
+          nullable: true
+          description: Capacidad máxima (null = ilimitado)
+        hosts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Host'
+          description: Organizadores del evento
+        tags:
+          type: array
+          items:
+            type: string
+          description: Categorías o etiquetas del evento
+        allow_registering:
+          type: boolean
+          description: Inscripciones habilitadas
+        require_payment:
+          type: boolean
+          description: Requiere pago
+        price:
+          type: number
+          nullable: true
+          description: Precio (si requiere pago)
+        certifiable:
+          type: boolean
+          description: Genera certificado de asistencia
+
+    Host:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Nombre del organizador
+        surname:
+          type: string
+          description: Apellido del organizador
+
+    Assistant:
+      type: object
+      properties:
+        id:
+          type: string
+          description: ID de usuario
+        name:
+          type: string
+          description: Nombre
+        surname:
+          type: string
+          description: Apellido
+        email:
+          type: string
+          format: email
+          description: Correo electrónico
+        type:
+          type: string
+          enum: [internal, external]
+          description: "internal: usuario registrado / external: usuario externo"
+        joined_at:
+          type: string
+          format: date-time
+          description: Fecha de inscripción
+        has_paid:
+          type: boolean
+          description: Indica si ha pagado
+        payment_id:
+          type: string
+          nullable: true
+          description: ID de pago del proveedor para verificación y seguimiento
+
+    AssistantCreate:
+      type: object
+      required:
+        - name
+        - surname
+        - email
+      properties:
+        name:
+          type: string
+          description: Nombre
+        surname:
+          type: string
+          description: Apellido
+        email:
+          type: string
+          format: email
+          description: Correo electrónico
+
+    PaymentUpdate:
+      type: object
+      required:
+        - has_paid
+      properties:
+        has_paid:
+          type: boolean
+          description: Estado del pago
+        payment_id:
+          type: string
+          description: ID de pago del proveedor para verificación y seguimiento
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Código de error
+        message:
+          type: string
+          description: Descripción del error
+
+  responses:
+    BadRequest:
+      description: Petición inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: No autorizado - API Key inválida o ausente
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Recurso no encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
